@@ -32,6 +32,8 @@ import { useActiveCluster } from "@/lib/hooks/useClusters";
 import { ClusterFormModal } from "@/components/clusters/ClusterFormModal";
 import { ManageClustersModal } from "@/components/clusters/ManageClustersModal";
 import { FirstRunGate } from "@/components/clusters/FirstRunGate";
+import { ToastStack, type ToastItem } from "@/components/toasts/ToastStack";
+import { useAnomalyDetector, type Anomaly } from "@/lib/hooks/useAnomalyDetector";
 import type { Cluster, CortexContext, MessagePeek } from "@/lib/types";
 import { useUrlParam } from "@/lib/hooks/useUrlParam";
 
@@ -68,7 +70,22 @@ export const App = () => {
   const [addingCluster, setAddingCluster] = useState(false);
   const [managingClusters, setManagingClusters] = useState(false);
   const [editingCluster, setEditingCluster] = useState<Cluster | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const activeCluster = useActiveCluster();
+
+  // Anomalies surface as toasts. We keep at most 8 in memory; oldest dropped.
+  const pushToast = useCallback((a: Anomaly) => {
+    setToasts((prev) => {
+      if (prev.some((t) => t.id === a.id)) return prev; // dedupe
+      return [a, ...prev].slice(0, 8);
+    });
+  }, []);
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+  // Disable on mock cluster (synthetic data won't change between polls anyway)
+  // and skip the very first paint while data is hydrating.
+  useAnomalyDetector(queues, !activeCluster?.isMock, pushToast);
 
   useHotkey({
     combo: "mod+k",
@@ -115,7 +132,7 @@ export const App = () => {
       return `${queues.length} queues across ${new Set(queues.map((q) => q.vhost)).size} vhost(s)`;
     if (location.pathname === "/dlqs") {
       const count = queues.filter((q) =>
-        /\.dlq$|\.deadletter$|\.dead-letter$|\.errors$|^dlq\./i.test(q.name)
+        /\.dlq$|\.dlx$|\.deadletter$|\.dead-letter$|\.errors$|^dlq\./i.test(q.name)
       ).length;
       return `${count} dead-letter queue${count === 1 ? "" : "s"} in ${vhost === "*" ? "all vhosts" : vhost}`;
     }
@@ -178,6 +195,19 @@ export const App = () => {
             </div>
           </div>
           <div className="content-body">
+            {overview?.alarms && overview.alarms.length > 0 && (
+              <div className="banner" style={{ borderLeftColor: "var(--crit)", marginBottom: 14 }}>
+                <div className="banner-text">
+                  <b>Broker alarms active:</b>{" "}
+                  {overview.alarms.map((a, i) => (
+                    <span key={i} className="mono" style={{ color: "var(--crit)", marginRight: 10 }}>
+                      {a}
+                    </span>
+                  ))}
+                  {" — "}publishers may be throttled or refused.
+                </div>
+              </div>
+            )}
             <Routes>
               <Route path="/" element={<OverviewPage />} />
               <Route path="/queues" element={<QueuesPage vhost={vhost} />} />
@@ -224,6 +254,8 @@ export const App = () => {
       )}
 
       {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       {addingCluster && (
         <ClusterFormModal mode="create" onClose={() => setAddingCluster(false)} />

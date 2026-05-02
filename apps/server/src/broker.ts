@@ -344,6 +344,11 @@ interface RabbitOverview {
     deliver_get_details?: { rate?: number; samples?: RabbitSample[] };
   };
   object_totals?: { connections?: number; channels?: number; queues?: number; consumers?: number };
+  // Per-node alarm info appears here when present. Surface to UI so users
+  // see "broker is in flow_control" or "memory_alarm" without having to
+  // scrape /api/nodes themselves.
+  alarms?: Record<string, unknown>;
+  listeners?: Array<{ node?: string }>;
 }
 
 // RabbitMQ sample arrays are CUMULATIVE counters, ordered newest-first. To
@@ -379,8 +384,23 @@ const normalizeOverview = (o: RabbitOverview) => ({
   sparkUnacked: [] as number[],
   clusterName: o.cluster_name ?? "",
   rabbitVersion: o.rabbitmq_version ?? "unknown",
+  // Forward a flat list of broker alarms so the UI can render a banner.
+  // Shape varies a bit between RabbitMQ versions; we just stringify whatever
+  // showed up under `alarms` and let the UI render it.
+  alarms: extractAlarms(o.alarms),
   refreshedAt: Date.now(),
 });
+
+const extractAlarms = (raw: Record<string, unknown> | undefined): string[] => {
+  if (!raw) return [];
+  const alarms: string[] = [];
+  for (const [k, v] of Object.entries(raw)) {
+    if (Array.isArray(v) && v.length > 0) alarms.push(`${k}: ${v.join(", ")}`);
+    else if (v && typeof v === "object" && Object.keys(v).length > 0) alarms.push(k);
+    else if (v === true) alarms.push(k);
+  }
+  return alarms;
+};
 
 interface RabbitQueue {
   name: string;
@@ -416,7 +436,7 @@ const fmtBytes = (n?: number) => {
 // Heuristic for "this queue looks like a dead-letter queue". Same patterns
 // as the client's lib/dlq.ts — kept duplicated rather than shared since the
 // client/server boundary is the proxy.
-const DLQ_NAME_RE = /\.dlq$|\.deadletter$|\.dead-letter$|\.errors$|^dlq\.|^dead-letter\./i;
+const DLQ_NAME_RE = /\.dlq$|\.dlx$|\.deadletter$|\.dead-letter$|\.errors$|^dlq\.|^dead-letter\./i;
 const isDlqName = (name: string): boolean => DLQ_NAME_RE.test(name);
 
 const normalizeQueue = (q: RabbitQueue) => {

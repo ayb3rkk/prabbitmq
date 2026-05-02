@@ -3,49 +3,66 @@
 > **Pretty RabbitMQ.** A modern, AI-augmented admin UI built around debugging
 > Spring/Kotlin DLQs at scale.
 
-The default RabbitMQ Management UI treats every queue as just-another-queue.
-That's fine until you have **1,000+ queues** and most of your time is spent
-staring at dead-letter queues trying to figure out *which exception* caused
-*which 12,000 failed messages*. **prabbitmq** is built for exactly that
-problem.
+The default RabbitMQ Management UI was built for clusters with a few dozen
+queues. At **1,000+ queues**, it stops working as a debugging tool. You can't
+see *what's broken*, you can't tell *which DLQs matter*, and inspecting
+messages means scrolling a JSON dump. **prabbitmq** is built for that
+problem: a UI shaped around the debugging questions backend engineers
+actually ask in production.
 
-```
-        ┌──────────────────────────────────────────────────────────┐
-        │  P  prabbitmq   cluster · pos-prod-rabbitmq  🔒 read-only │
-        ├──────────┬───────────────────────────────────────────────┤
-        │ Overview │  emailSent.notification.dlq                    │
-        │ Services │  ─────────────────────────────────────────     │
-        │ Queues   │  Error analysis (50 sampled, 1 group)          │
-        │ DLQs ●   │                                                 │
-        │ ...      │  [50] FileNotFoundException: file.not_found     │
-        │          │       at EmailService.kt:*                      │
-        │          │       at EmailSentEventConsumer.kt:*            │
-        └──────────┴───────────────────────────────────────────────┘
-```
+![Cluster overview](docs/screenshots/01-overview.png)
 
 ---
 
-## Why
+## Why this exists
 
-The default RabbitMQ UI gives you:
-- A list of queues with no concept of "service"
-- Message peeking that dumps a giant JSON blob
-- Zero awareness of which queues are DLQs
-- No way to ask "what's actually broken right now?"
+The default UI doesn't scale because it lacks:
+- A concept of "service" — every queue is alone in a flat list
+- DLQ awareness — DLQs are just queues with weird names
+- Anomaly detection — you have to be staring at a chart to notice a spike
+- Root-cause grouping — 12k stuck messages look like 12k separate problems
+- Cluster-wide alarm visibility — `flow_control` is buried in JSON
+- Read-safe defaults — every "delete" button is one slip from a prod incident
 
-prabbitmq adds:
-- **Service auto-grouping** — collapse 1k queues into ~30 logical buckets
-  by name prefix
-- **DLQ inbox** — first-class view of every dead-letter queue, ranked by
-  "actually receiving rejections", not "has 0 consumers" (that's expected
-  on a DLQ)
-- **Error fingerprinting** — peek 50 messages from a DLQ, parse Spring
-  AMQP exception headers, group by `rootClass + normalized stack frames`.
-  12,419 stuck messages collapse into 1 row with the actual cause.
-- **Cortex** — AI insights panel that explains what's wrong in prose,
-  context-aware on cluster / queue / message
-- **Read-only by default** — talks to prod safely. Mutations require an
-  explicit per-cluster opt-in.
+prabbitmq adds all of those.
+
+---
+
+## Screenshots
+
+### DLQ Inbox — find what's broken in 2 seconds
+![DLQ inbox](docs/screenshots/03-dlqs.png)
+
+Every dead-letter queue, ranked by what actually matters: *is it actively
+receiving rejections, and does it have a TTL*. Idle DLQs aren't critical
+(that's the whole point of a DLQ). Growing-without-TTL is.
+
+### Error fingerprint grouping — 12k messages → 1 root cause
+![Error groups](docs/screenshots/04-queue-detail-error-groups.png)
+
+Click a DLQ → "Analyze N messages". The server peeks the sample, parses
+Spring AMQP exception headers, walks the `Caused by:` chain, normalizes
+stack frames (line numbers + identity hashes stripped), and groups by
+fingerprint. The age histogram tells you whether these are from the last
+minute or 24h ago.
+
+### Queues — sortable, filterable, URL-persisted
+![Queues](docs/screenshots/02-queues.png)
+
+### Services — auto-grouped from queue prefixes
+![Services](docs/screenshots/05-services.png)
+
+1k+ queues collapse into ~30 logical buckets. Click any service to filter
+the queue list to that family.
+
+### Multi-cluster — switch via topbar dropdown
+![Cluster dropdown](docs/screenshots/06-cluster-dropdown.png)
+
+### Add cluster — encrypted at rest, test-before-save
+![Add cluster](docs/screenshots/07-add-cluster-modal.png)
+
+### First run — connect a broker or try the mock
+![First run](docs/screenshots/00-first-run.png)
 
 ---
 
@@ -65,31 +82,12 @@ prabbitmq adds:
 ## Quick start
 
 ```bash
-# 1. Install
 pnpm install
-
-# 2. Generate a secret so broker passwords persist across restarts
 echo "PRABBITMQ_SECRET=$(openssl rand -hex 32)" >> .env
-
-# 3. Run
 pnpm dev          # web on :5173, server on :8787
 ```
 
-Open <http://localhost:5173>. You'll see the **first-run gate** asking you to
-connect a broker. Two options:
-
-- **Add broker** → enter URL, user, password. Test connection. Save. Done.
-- **Try mock cluster** → explore with realistic fixtures, no broker required.
-
-### Behind a VPN / SSM tunnel
-
-If your broker isn't publicly reachable (e.g. Amazon MQ for RabbitMQ in a
-private VPC), use Twingate / OpenVPN / WireGuard / SSM port-forward —
-prabbitmq doesn't care, it just makes outbound HTTPS requests.
-
-For Amazon MQ specifically, the management URL is `https://b-{id}.mq.{region}.amazonaws.com`
-on **port 443** (not 15672). Username/password are the broker users you set
-when provisioning, usually stored in AWS Secrets Manager.
+Open <http://localhost:5173>. Either **add a broker** or click **Try mock cluster**.
 
 ### Docker
 
@@ -98,89 +96,64 @@ docker compose up --build
 # brings up RabbitMQ + prabbitmq, both on localhost
 ```
 
+### Behind a VPN / SSM tunnel
+
+If your broker isn't publicly reachable (e.g. **Amazon MQ for RabbitMQ** in a
+private VPC), put your laptop on the right network — Twingate / OpenVPN /
+WireGuard / SSM port-forward all work, prabbitmq just makes outbound HTTPS
+requests. For Amazon MQ specifically, the management URL is
+`https://b-{id}.mq.{region}.amazonaws.com` on **port 443** (not 15672); the
+broker user lives in your AWS Secrets Manager.
+
 ---
 
-## Features
+## Features for medium-to-large clusters
 
-### Cluster overview
-- 4 KPI tiles: Publish/s, Deliver/s, Ready, Unacked, with sparklines
-- Throughput chart (publish vs deliver, last 60m, real rate samples)
-- Cluster nodes card (memory bars, FD/socket counts)
-- "Needs attention" auto-populated grid for unhealthy queues
+What the default UI lacks at scale, prabbitmq has:
 
-### Queues
-- Sortable table, all columns persist sort state in URL
-- Filter chips: all / unhealthy / no consumers / idle
-- Search across name, vhost, type
-- Live polling every 5s (TanStack Query, cancels on route change)
-- Filter by service prefix via `?service=foo`
+### Find what's broken
 
-### Queue detail
-- 3 KPI tiles + topology diagram (publishers → exchange → queue → consumers / DLX)
-- Recent messages peek (non-consuming `ack_requeue_true`)
-- Bindings + full configuration kv-grid
+| Feature | The problem it solves |
+|---|---|
+| **DLQ Inbox** | "Which of my 50 DLQs actually need attention?" — ranked by inflow + TTL state, not arbitrary |
+| **Error fingerprint grouping** | "Why are 12,419 messages stuck?" — collapsed into 1–5 root cause buckets with stack traces |
+| **DLQ-aware health** | Idle DLQs aren't flagged critical; growing-without-TTL is |
+| **Service auto-grouping** | 1,000+ queues collapse into ~30 logical buckets by name prefix |
+| **Cluster alarm banner** | Surfaces broker `flow_control` / memory / disk alarms (currently buried in JSON) |
+| **Anomaly toasts** | Diffs each 5s poll; toasts on rate spikes (>50%), backlog jumps (+1k), or consumer collapse (N→0) — proactive alerting from inside the UI |
+| **DLQ age histogram** | Shows distribution of message ages: are these failures from the last 5 minutes (active incident) or a 3-day pile-up? |
 
-### Message inspector (drawer)
-- 4 tabs: Payload (syntax-highlighted JSON) / Headers / Properties / AI
-- Esc to close, slide-in animation
-- AI tab streams Cortex insights (or stub when `ANTHROPIC_API_KEY` is unset)
+### Inspect messages
 
-### **DLQ Inbox** (the headliner)
-- Dedicated page filtering to all `*.dlq` queues
-- Sorted by inflow / backlog / state
-- DLQ-aware health: idle DLQs aren't "critical", growing-without-TTL is
-- Pills: `growing, no TTL` (crit) / `active` (warn)
+| Feature | The problem it solves |
+|---|---|
+| **Drawer with 4 tabs** | Payload (JSON-highlighted) / Headers / Properties / AI |
+| **Cortex AI tab** | Streams Claude analysis of the message — schema check, anomalies, summary |
+| **Spring AMQP header parsing** | `x-exception-message` / `x-exception-stacktrace` / `x-original-routingKey` understood natively |
+| **Message clickable from error group** | Drill from "this exception" → "this specific message" instantly |
 
-### **Error fingerprint grouping** (the headliner's headliner)
-- Click a DLQ → "Error analysis" section
-- Click "Analyze 50 messages"
-- Server peeks 50 messages, parses Spring AMQP headers (`x-exception-message`,
-  `x-exception-stacktrace`, `x-original-exchange`, `x-original-routingKey`),
-  walks the `Caused by:` chain to the deepest cause, normalizes stack frames
-  (strips line numbers and identity hashes), fingerprints by `rootClass + topFrames`
-- Result: 12,419 stuck messages collapse into 1–5 root-cause buckets
-- Each group: count, %, exception class, stack frames, sample messages
-  clickable to open the inspector drawer
+### Operate safely
 
-### Services
-- Auto-grouped from queue names by first-segment prefix
-- Per-service rollup: queue count, DLQ count, ready, in/s, out/s, issues
-- Click → filtered Queues view
+| Feature | The problem it solves |
+|---|---|
+| **Read-only by default** | Every cluster starts with `allowMutations=false`. Server hard-blocks purge/delete at the proxy layer; UI hides the buttons. Toggle on per-cluster only when you intend writes. |
+| **Encrypted-at-rest credentials** | Broker passwords stored AES-256-GCM, key from `PRABBITMQ_SECRET` |
+| **Cortex insights-only** | System prompt forbids action language; no tool-calling enabled |
+| **Mock cluster always present** | Synthetic, read-only escape hatch to test the UI without a broker |
 
-### Exchanges / Connections / Nodes
-- Standard tables with the same density / typography conventions
+### Live & navigate
 
-### ⌘K command palette
-- Fuzzy search across queues + exchanges + nav items
-- Bold accent highlight on matched substring
-- ↑↓ navigate, ↵ open, Esc close
-
-### Tweaks panel
-- Theme: dark / light
-- Accent: amber / cyan / violet / lime
-- Density: compact / comfortable / spacious (changes row + card padding)
-- Cortex panel toggle
-- All persisted to localStorage under `prabbitmq.tweaks.v1`
-
-### Multi-cluster management
-- Topbar dropdown lists all configured clusters with health dots
-- Add / Edit / Delete / Activate / Test (all from UI)
-- Mock cluster always present as a synthetic, read-only escape hatch
-- Per-cluster `allowMutations` flag (default false → read-only)
-- Passwords AES-256-GCM encrypted at rest
-
-### Read-only mode (the prod-safety hammer)
-- Default for every cluster: `allowMutations = false`
-- Server returns `403 READ_ONLY_CLUSTER` for any mutation request
-- UI hides every mutation button (purge, delete, "+ new queue", republish, nack, etc.)
-- Cortex system prompt reinforces "never suggest auto-mutating"
-- Toggle on per-cluster only when you intend writes
+- 5s polling with route-cancellation (TanStack Query)
+- ⌘K command palette (fuzzy queues + exchanges + nav)
+- Density modes (compact / comfortable / spacious) shift padding via CSS vars
+- Theme: dark (default) / light, with amber / cyan / violet / lime accent
+- All filter/sort state persists in URL params
 
 ---
 
 ## Roadmap
 
-Ordered by intended build order. ✅ shipped, 🚧 in progress, 📋 backlog.
+✅ shipped, 📋 next, 💡 backlog.
 
 | | Feature |
 |---|---|
@@ -189,17 +162,19 @@ Ordered by intended build order. ✅ shipped, 🚧 in progress, 📋 backlog.
 | ✅ | DLQ-aware health (idle DLQ ≠ critical) |
 | ✅ | Service auto-grouping by name prefix |
 | ✅ | Read-only by default with per-cluster opt-in |
-| 📋 | **DLQ replay/retry** — preview-only when read-only (shows target + curl); single + group replay when allowMutations on |
-| 📋 | **Service naming overrides** — config-file prefix→name mapping per cluster, OR Cortex-inferred taxonomy (the prefix heuristic doesn't match Spring Cloud Stream conventions on every codebase) |
+| ✅ | Anomaly detector with toast notifications |
+| ✅ | Cluster alarm banner |
+| ✅ | DLQ age histogram |
+| 📋 | DLQ replay / retry — preview-only when read-only (shows target + curl); single + group replay when allowMutations on |
+| 📋 | Service naming overrides — config-file prefix→name mapping per cluster (the prefix heuristic doesn't always match Spring Cloud Stream conventions) |
 | 📋 | Smart payload columns + Spring `__TypeId__` pretty-print + clickable type filter |
-| 📋 | Spike detector + no-consumer watcher (proactive toasts on rate jumps) |
 | 📋 | Cortex DLQ grouping for messages without clean stacks (LLM-clustered) |
-| 📋 | Schema diff over time on DLQ payloads (catch breaking event-contract changes) |
-| 📋 | Trace-tool deeplinks from `traceparent` / `x-trace-id` headers (configurable URL templates per cluster) |
-| 📋 | Cross-queue full-text search (peek + index a sample of recent messages) |
-| 📋 | Time-travel snapshots (overview + queue stats every 5min for last 24h, locally stored) |
-| 📋 | Natural-language palette (`⌘K → "show me stuck queues with DLX"`) |
-| 📋 | Generate `@RabbitListener` consumer code from peeked messages |
+| 💡 | Schema diff over time on DLQ payloads |
+| 💡 | Trace-tool deeplinks from `traceparent` / `x-trace-id` |
+| 💡 | Cross-queue full-text search |
+| 💡 | Time-travel snapshots (overview every 5 min for last 24h) |
+| 💡 | Natural-language palette (`⌘K → "show me stuck queues with DLX"`) |
+| 💡 | Generate `@RabbitListener` consumer code from peeked messages |
 
 ---
 
@@ -251,10 +226,22 @@ Ordered by intended build order. ✅ shipped, 🚧 in progress, 📋 backlog.
 - **No auth on prabbitmq itself.** Assumes localhost or trusted-network deployment.
   Don't expose to the public internet without putting it behind your own auth.
 - **Read-only by default.** Every cluster you add starts with `allowMutations = false`.
-  The server hard-blocks writes at the proxy layer; the UI hides the buttons.
+  Server hard-blocks writes at the proxy layer; UI hides the buttons.
 - **Encryption at rest.** Broker passwords stored as `enc:v1:<iv|tag|ct>` in
   `clusters.json`, AES-256-GCM, key from `scrypt(PRABBITMQ_SECRET, salt)`.
 - **No telemetry.** No analytics, no error reporting, no phone-home.
+
+---
+
+## Scripts
+
+```bash
+pnpm dev               # both apps in parallel (web :5173, server :8787)
+pnpm build             # builds web/dist + server/dist
+pnpm start             # runs the built server (also serves the built SPA)
+pnpm typecheck         # tsc --noEmit across both apps
+pnpm screenshots       # rebuild + capture README screenshots into docs/screenshots/
+```
 
 ---
 

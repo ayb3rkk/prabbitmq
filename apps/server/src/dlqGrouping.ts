@@ -224,17 +224,22 @@ export interface GroupingResult {
   fingerprinted: number;
   /** How many fell into the "no clear error metadata" bucket. */
   unmatched: number;
+  /** Every peeked message's timestamp, used to draw an age histogram so the
+   *  user can see "are these 12k failures from the last hour, or stale". */
+  sampledTimestamps: number[];
 }
 
 export const groupMessages = (messages: PeekedMessage[]): GroupingResult => {
   const byFp = new Map<string, ErrorGroup>();
   let fingerprinted = 0;
   let unmatched = 0;
+  const sampledTimestamps: number[] = [];
 
   for (const msg of messages) {
     const e = extractError(msg);
     const fp = fingerprint(e);
 
+    if (msg.properties.timestamp) sampledTimestamps.push(msg.properties.timestamp);
     if (e.rootClass) fingerprinted++;
     else unmatched++;
 
@@ -287,5 +292,6 @@ export const groupMessages = (messages: PeekedMessage[]): GroupingResult => {
     totalSampled: messages.length,
     fingerprinted,
     unmatched,
+    sampledTimestamps,
   };
 };

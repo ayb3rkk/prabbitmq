@@ -349,6 +349,74 @@ const queues: Queue[] = [
     node: "rabbit@node-3",
     health: "ok",
   },
+  // Extra DLQ-named queues so the DLQ Inbox screenshot has substance.
+  {
+    name: "notifications.email.dlq",
+    vhost: "/",
+    type: "classic",
+    state: "running",
+    ready: 12419,
+    unacked: 0,
+    total: 12419,
+    consumers: 0,
+    memory: "412.0 MB",
+    messageRate: { in: 15.2, out: 0 },
+    sparkIn: spark(48, 14, 4, 0.3),
+    sparkOut: spark(48, 0, 1),
+    durable: true,
+    autoDelete: false,
+    exclusive: false,
+    dlx: null,
+    ttl: null,
+    policy: null,
+    node: "rabbit@node-2",
+    health: "critical",
+    issues: ["Active inflow with no TTL — unbounded growth"],
+  },
+  {
+    name: "payments.process.dlq",
+    vhost: "/",
+    type: "classic",
+    state: "running",
+    ready: 6863,
+    unacked: 0,
+    total: 6863,
+    consumers: 0,
+    memory: "189.1 MB",
+    messageRate: { in: 0, out: 0 },
+    sparkIn: spark(48, 0, 1),
+    sparkOut: spark(48, 0, 1),
+    durable: true,
+    autoDelete: false,
+    exclusive: false,
+    dlx: null,
+    ttl: 86_400_000,
+    policy: null,
+    node: "rabbit@node-1",
+    health: "ok",
+  },
+  {
+    name: "webhooks.delivery.dlq",
+    vhost: "/",
+    type: "classic",
+    state: "running",
+    ready: 1961,
+    unacked: 0,
+    total: 1961,
+    consumers: 1,
+    memory: "62.3 MB",
+    messageRate: { in: 4, out: 4 },
+    sparkIn: spark(48, 3, 2),
+    sparkOut: spark(48, 3, 2),
+    durable: true,
+    autoDelete: false,
+    exclusive: false,
+    dlx: null,
+    ttl: 600_000,
+    policy: null,
+    node: "rabbit@node-1",
+    health: "warn",
+  },
 ];
 
 const exchanges: Exchange[] = [
@@ -508,6 +576,85 @@ const messagesByQueue = (queueName: string, now: number): MessagePeek[] => [
   },
 ];
 
+// Spring AMQP-style failed messages used for DLQ-shaped queues. Lets the
+// error-fingerprinting demo work in mock mode (real prod data has these
+// headers, the orders.created mock messages don't).
+const dlqMessage = (
+  queueName: string,
+  i: number,
+  now: number,
+  exceptionClass: string,
+  exceptionMessage: string,
+  topFrame: string,
+  payloadOverride: Record<string, unknown> = {}
+): MessagePeek => ({
+  queue: queueName,
+  exchange: "orders.events",
+  routingKey: queueName.replace(/\.(dlx|dlq|dead-letter|errors)$/, ""),
+  redelivered: true,
+  properties: {
+    contentType: "application/json",
+    deliveryMode: 2,
+    correlationId: `ord_${i.toString(36)}_${(now % 1e6).toString(36)}`,
+    messageId: `msg_dlq_${i}_${(now % 1e6).toString(36)}`,
+    timestamp: now - (i * 47_000 + Math.random() * 60_000),
+    type: "OrderCreated",
+    appId: "orders-svc",
+  },
+  headers: {
+    "x-exception-message": exceptionMessage,
+    "x-exception-stacktrace": `${exceptionClass}: ${exceptionMessage}\n\tat ${topFrame}\n\tat com.cherry.events.MessageHandler.handle(MessageHandler.kt:${42 + (i % 30)})\n\tat com.cherry.events.RabbitMQAdapter.dispatch(RabbitMQAdapter.kt:${88 + (i % 30)})\n\tat org.springframework.amqp.rabbit.listener.SimpleRabbitListenerContainerFactory$1.run(SimpleRabbitListenerContainerFactory.java:${108 + (i % 30)})`,
+    "x-original-exchange": "orders.events",
+    "x-original-routingKey": queueName.replace(/\.(dlx|dlq|dead-letter|errors)$/, ""),
+    "x-death": [{ count: 2 + (i % 3), reason: "rejected", queue: queueName, time: now - 6000 }],
+    "retry-count": 1 + (i % 3),
+    traceparent: `00-${"abcdef0123456789".repeat(2).slice(0, 32)}-${i.toString(16).padStart(16, "0")}-01`,
+  },
+  payloadBytes: 380 + (i % 20) * 17,
+  payload: {
+    orderId: `ord_dlq_${i.toString(36)}`,
+    customerId: `cus_${(i * 7).toString(36)}`,
+    items: [{ sku: "WIDGET-001", qty: 1, priceUsd: 24.99 }],
+    totals: { subtotalUsd: 24.99, taxUsd: 2.0, totalUsd: 26.99 },
+    ...payloadOverride,
+  },
+});
+
+const dlqFixtures = (queueName: string, count: number, now: number): MessagePeek[] => {
+  // Mix of two root causes so the grouping demo shows >1 bucket.
+  const out: MessagePeek[] = [];
+  for (let i = 0; i < count; i++) {
+    if (i % 4 === 0) {
+      out.push(
+        dlqMessage(
+          queueName,
+          i,
+          now,
+          "org.springframework.amqp.support.converter.MessageConversionException",
+          "Failed to convert Message content",
+          "org.springframework.amqp.support.converter.SimpleMessageConverter.fromMessage(SimpleMessageConverter.java:113)",
+          { __schemaVersion: "v2" }
+        )
+      );
+    } else {
+      out.push(
+        dlqMessage(
+          queueName,
+          i,
+          now,
+          "com.cherry.notifications.NotFoundException",
+          "file.not_found",
+          "com.cherry.notifications.EmailService.handle(EmailService.kt:142)"
+        )
+      );
+    }
+  }
+  return out;
+};
+
+const isDlqLike = (name: string): boolean =>
+  /\.(dlx|dlq|dead-letter|errors)$|^dlq\.|^dead-letter\./i.test(name);
+
 export const fixtures = {
   vhosts: () => vhosts,
   queues: () => queues,
@@ -531,7 +678,10 @@ export const fixtures = {
     rabbitVersion: "3.13.4",
     refreshedAt: Date.now(),
   }),
-  peek: (queueName: string, count = 4) => messagesByQueue(queueName, Date.now()).slice(0, count),
+  peek: (queueName: string, count = 4) => {
+    if (isDlqLike(queueName)) return dlqFixtures(queueName, count, Date.now());
+    return messagesByQueue(queueName, Date.now()).slice(0, count);
+  },
   bindings: (vhost: string, name: string) => [
     {
       source: name.startsWith("orders") ? "orders.events" : "amq.direct",

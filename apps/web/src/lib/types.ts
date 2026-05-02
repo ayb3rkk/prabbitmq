@@ -71,6 +71,7 @@ export interface Overview {
   sparkUnacked: number[];
   clusterName: string;
   rabbitVersion: string;
+  alarms?: string[];
   refreshedAt: number;
 }
 
@@ -197,4 +198,5 @@ export interface ErrorGroupsResult {
   totalSampled: number;
   fingerprinted: number;
   unmatched: number;
+  sampledTimestamps: number[];
 }

@@ -6,6 +6,10 @@ build/
 .parcel-cache/
 .next/
 
+# tsc incremental
+*.tsbuildinfo
+tsconfig.tsbuildinfo
+
 # env
 .env
 .env.local

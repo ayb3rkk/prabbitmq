@@ -20,6 +20,7 @@ import { brokerApi } from "@/lib/api/broker";
 import { useErrorGroups } from "@/lib/hooks/useBrokerQueries";
 import { fmtAge, fmtNum } from "@/lib/format";
 import type { ErrorGroup, MessagePeek } from "@/lib/types";
+import { AgeHistogramFromTimestamps } from "./AgeHistogram";
 
 interface Props {
   vhost: string;
@@ -135,13 +136,20 @@ export const ErrorGroups = ({ vhost, name, queueTotal, onOpenMessage }: Props) =
         )}
 
         {data && data.groups.length > 0 && (
-          <ErrorGroupList
-            groups={data.groups}
-            totalSampled={data.totalSampled}
-            queueVhost={vhost}
-            queueName={name}
-            onOpenMessage={onOpenMessage}
-          />
+          <>
+            {data.sampledTimestamps.length > 0 && (
+              <div style={{ padding: 14, paddingBottom: 0 }}>
+                <AgeHistogramFromTimestamps timestamps={data.sampledTimestamps} />
+              </div>
+            )}
+            <ErrorGroupList
+              groups={data.groups}
+              totalSampled={data.totalSampled}
+              queueVhost={vhost}
+              queueName={name}
+              onOpenMessage={onOpenMessage}
+            />
+          </>
         )}
       </div>
     </div>

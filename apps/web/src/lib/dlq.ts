@@ -16,6 +16,7 @@ import type { Queue } from "@/lib/types";
 
 const DLQ_PATTERNS: RegExp[] = [
   /\.dlq$/i,
+  /\.dlx$/i,
   /\.deadletter$/i,
   /\.dead-letter$/i,
   /^dlq\./i,

@@ -296,23 +296,55 @@
 }
 .tweaks-toggle[data-on="1"] i { transform: translateX(14px); background: var(--bg); }
 
-/* ── Toast ─────────────────────────────────────────────────────────────── */
-.toast {
+/* ── Toasts (stacked anomaly notifications, bottom-right) ────────────── */
+.toast-stack {
   position: fixed;
-  bottom: 24px; left: 50%; transform: translateX(-50%);
+  bottom: 64px; right: 16px; /* clear of the floating Tweaks button */
+  z-index: 200;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  max-width: min(420px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
   background: var(--bg-1);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
-  padding: 10px 14px;
+  padding: 10px 12px;
   font-size: 12px;
-  display: flex; align-items: center; gap: 10px;
-  z-index: 200;
+  display: grid;
+  grid-template-columns: 18px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
   box-shadow: var(--shadow-pop);
-  animation: toastIn 200ms linear;
+  animation: toastIn 200ms cubic-bezier(.2,.7,.2,1);
 }
 @keyframes toastIn {
-  from { transform: translate(-50%, 10px); opacity: 0; }
-  to { transform: translate(-50%, 0); opacity: 1; }
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
 }
-.toast .ok { color: var(--ok); }
-.toast .crit { color: var(--crit); }
+.toast.anomaly-warn { border-color: color-mix(in oklab, var(--warn) 40%, var(--line)); }
+.toast.anomaly-crit { border-color: color-mix(in oklab, var(--crit) 50%, var(--line)); }
+.toast-icon { display: grid; place-items: center; }
+.toast-icon.warn { color: var(--warn); }
+.toast-icon.crit { color: var(--crit); }
+.toast-body { min-width: 0; }
+.toast-title {
+  font-size: 12px;
+  color: var(--fg);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toast-detail {
+  font-size: 11px;
+  color: var(--fg-2);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toast-dismiss { width: 22px; height: 22px; }
