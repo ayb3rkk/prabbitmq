@@ -56,6 +56,19 @@ the actual command. On a writable cluster, the same modal lets you
 execute (publish-and-remove or publish-only, with optional `retry-count`
 reset and a type-the-queue-name confirmation).
 
+### Smart payload columns — auto-extracted from peeked sample
+![Smart columns](docs/screenshots/10-smart-payload-columns.png)
+
+The Recent Messages table doesn't just show `routing key | type | size`.
+It auto-detects the most-frequent top-level scalar fields in the peeked
+payloads (here: `customerId`, `orderId`, `createdAt`) and renders them
+as inline columns. Now when you're hunting a specific stuck order, you
+scan a column instead of clicking each message into the JSON viewer.
+
+Heuristic: keys appearing in ≥50% of the sample, scoring ID-shaped
+names (`orderId`, `customerId`, `userId`, `status`, `type`, etc.) at
+2× weight, top 3 displayed.
+
 ### Message inspector — trace deeplinks + Spring `__TypeId__` pretty-printed
 ![Headers tab](docs/screenshots/09-message-headers-trace.png)
 
@@ -152,6 +165,7 @@ What the default UI lacks at scale, prabbitmq has:
 | Feature | The problem it solves |
 |---|---|
 | **Drawer with 4 tabs** | Payload (JSON-highlighted) / Headers / Properties / AI |
+| **Smart payload columns** | Auto-detect interesting top-level scalar fields (`orderId`, `customerId`, `status`, etc.) from the peeked sample and render as inline table columns. Find that one stuck order without opening every message. |
 | **Trace deeplinks** | `traceparent` / `x-b3-traceid` / `x-datadog-trace-id` / `x-amzn-trace-id` → one-click open in your tracing tool. URL template configured per cluster (presets for Datadog, Sentry, Honeycomb, Jaeger, Tempo). |
 | **Spring `__TypeId__` pretty-print** | Java FQCNs collapse to short class name with the full path next to them — readable at a glance instead of a 50-char wall. |
 | **Cortex AI tab** | Streams Claude analysis of the message — schema check, anomalies, summary |
@@ -195,9 +209,10 @@ What the default UI lacks at scale, prabbitmq has:
 | ✅ | DLQ replay with read-only preview mode (sample curl + destination plan) |
 | ✅ | Trace-tool deeplinks (Datadog / Sentry / Honeycomb / Jaeger / Tempo presets) |
 | ✅ | Spring `__TypeId__` / `__ContentTypeId__` pretty-print in inspector headers |
+| ✅ | Smart payload columns auto-detected from peeked sample |
 | 📋 | Per-error-group replay (currently limited by RabbitMQ HTTP API head-only consume semantics) |
 | 📋 | Service naming overrides — config-file prefix→name mapping per cluster (the prefix heuristic doesn't always match Spring Cloud Stream conventions) |
-| 📋 | Smart payload columns + clickable Spring type filter |
+| 📋 | Clickable Spring `__TypeId__` filter — one-click "find all messages of this type across queues" |
 | 📋 | Cortex DLQ grouping for messages without clean stacks (LLM-clustered) |
 | 💡 | Schema diff over time on DLQ payloads |
 | 💡 | Cross-queue full-text search |

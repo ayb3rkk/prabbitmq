@@ -11,7 +11,9 @@ import { useBindings, usePeek, useQueueDetail } from "@/lib/hooks/useBrokerQueri
 import { useActiveCluster } from "@/lib/hooks/useClusters";
 import { isDlq } from "@/lib/dlq";
 import { fmtAge, fmtDur, fmtNum, fmtRate } from "@/lib/format";
+import { detectSmartColumns } from "@/lib/payloadColumns";
 import type { MessagePeek } from "@/lib/types";
+import { useMemo } from "react";
 
 interface Props {
   onOpenMessage: (m: MessagePeek) => void;
@@ -31,6 +33,9 @@ export const QueueDetailPage = ({ onOpenMessage }: Props) => {
   const [replayOpen, setReplayOpen] = useState(false);
   const active = useActiveCluster();
   const allowMutations = active?.allowMutations === true;
+  // Auto-pick the most-frequent scalar fields from the peeked sample so
+  // engineers can scan for "the one stuck order" without opening each msg.
+  const smartColumns = useMemo(() => detectSmartColumns(peek ?? [], 3), [peek]);
 
   if (isLoading || !queue) {
     return (
@@ -185,8 +190,15 @@ export const QueueDetailPage = ({ onOpenMessage }: Props) => {
             <tr>
               <th style={{ width: 30 }}></th>
               <th>routing key</th>
+              {smartColumns.map((c) => (
+                <th key={c.key} title={`Auto-detected from payload (${c.values.size} of ${peek?.length ?? 0} messages)`}>
+                  {c.key}
+                  <span style={{ color: "var(--fg-3)", marginLeft: 4, fontSize: 8, fontWeight: 400 }}>
+                    auto
+                  </span>
+                </th>
+              ))}
               <th>type</th>
-              <th>correlation id</th>
               <th>age</th>
               <th style={{ textAlign: "right" }}>size</th>
               <th></th>
@@ -195,7 +207,7 @@ export const QueueDetailPage = ({ onOpenMessage }: Props) => {
           <tbody>
             {!peek?.length && (
               <tr>
-                <td colSpan={7} style={{ color: "var(--fg-3)", textAlign: "center", padding: 18 }}>
+                <td colSpan={6 + smartColumns.length} style={{ color: "var(--fg-3)", textAlign: "center", padding: 18 }}>
                   No messages to peek.
                 </td>
               </tr>
@@ -210,10 +222,12 @@ export const QueueDetailPage = ({ onOpenMessage }: Props) => {
                   ) : null}
                 </td>
                 <td className="tbl-mono">{m.routingKey}</td>
+                {smartColumns.map((c) => (
+                  <td key={c.key} className="tbl-mono" style={{ color: "var(--fg-1)" }}>
+                    {c.values.get(i) ?? <span className="muted">—</span>}
+                  </td>
+                ))}
                 <td>{m.properties.type ? <Pill>{m.properties.type}</Pill> : <span className="muted">—</span>}</td>
-                <td className="tbl-mono" style={{ color: "var(--fg-2)" }}>
-                  {m.properties.correlationId ?? "—"}
-                </td>
                 <td className="tbl-mono" style={{ color: "var(--fg-2)" }}>
                   {fmtAge(m.properties.timestamp)}
                 </td>

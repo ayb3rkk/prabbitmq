@@ -158,9 +158,7 @@ const main = async () => {
     await wait(300);
 
     // 9. Message inspector — Headers tab with trace deeplink + Spring TypeId pretty
-    // Need to peek a recent message so we can open the drawer.
     await page.waitForSelector("table.tbl tbody tr", { timeout: 8_000 });
-    // Click a message row in the Recent Messages table (second .tbl)
     const peekRow = page.locator(".content-body table.tbl tbody tr").nth(1);
     if ((await peekRow.count()) > 0) {
       await peekRow.first().click();
@@ -168,6 +166,26 @@ const main = async () => {
       await page.locator(".drawer-tab:has-text('headers')").click();
       await wait(400);
       await screenshot(page, "09-message-headers-trace");
+      // Close drawer via Esc key.
+      await page.keyboard.press("Escape");
+      await wait(300);
+    }
+
+    // 10. Smart payload columns on a regular (non-DLQ) queue with rich JSON
+    await page.locator(".nav-item:has-text('Queues')").first().click();
+    await page.waitForSelector(".tbl tbody tr", { timeout: 8_000 });
+    // Find row "orders.created" — has structured payloads
+    const ordersRow = page.locator(".tbl tbody tr").filter({ hasText: "orders.created" }).first();
+    if ((await ordersRow.count()) > 0) {
+      await ordersRow.click();
+      await page.waitForSelector(".queue-detail-grid", { timeout: 8_000 });
+      // Scroll the recent messages section into view by scrolling content area
+      await page.evaluate(() => {
+        const el = document.querySelector(".content");
+        if (el) el.scrollTop = 400;
+      });
+      await wait(500);
+      await screenshot(page, "10-smart-payload-columns");
     }
   } finally {
     await browser?.close();
