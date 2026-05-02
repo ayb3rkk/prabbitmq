@@ -200,3 +200,41 @@ export interface ErrorGroupsResult {
   unmatched: number;
   sampledTimestamps: number[];
 }
+
+// ─── DLQ replay ─────────────────────────────────────────────────────────
+export interface ReplayPlanItem {
+  index: number;
+  messageId: string;
+  destinationExchange: string;
+  destinationRoutingKey: string;
+  strippedHeaders: string[];
+  keptHeaders: string[];
+  payloadBytes: number;
+  payloadPreview: string;
+  reasonHint: string | null;
+}
+
+export interface ReplayPlan {
+  queue: string;
+  vhost: string;
+  total: number;
+  items: ReplayPlanItem[];
+  destinationCounts: Record<string, number>;
+  undeliverable: number;
+  sampleCurl: string;
+}
+
+export interface ReplayExecuteRequest {
+  count: number;
+  mode: "publish-only" | "publish-and-remove";
+  stripExceptionHeaders?: boolean;
+  resetRetryCount?: boolean;
+}
+
+export interface ReplayExecuteResult {
+  requested: number;
+  published: number;
+  removed: number;
+  failures: Array<{ index: number; messageId: string; error: string }>;
+  destinationCounts: Record<string, number>;
+}

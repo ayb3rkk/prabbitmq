@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { clusterStore, type StoredCluster } from "./clusterStore.js";
 import { fixtures } from "./mock.js";
 import { groupMessages, type PeekedMessage } from "./dlqGrouping.js";
+import { buildPlan, executeReplay, type ReplayExecuteRequest } from "./replay.js";
 
 const enc = (s: string) => encodeURIComponent(s);
 
@@ -177,6 +178,24 @@ export const registerBrokerRoutes = (app: FastifyInstance) => {
   // Peek (non-consuming get). ack_requeue_true keeps messages in the queue;
   // the only side effect is that the broker increments the redelivered
   // counter. This is the standard "view a message" pattern in RabbitMQ.
+  // Replay uses ack_requeue_false to actually consume the head; that path
+  // is gated by allowMutations.
+  const rawPeek = async (
+    target: RabbitFetchTarget,
+    vhost: string,
+    name: string,
+    count: number,
+    ackmode: "ack_requeue_true" | "ack_requeue_false"
+  ): Promise<PeekedMessage[] | null> => {
+    const res = await rabbitFetch(target, `/queues/${enc(vhost)}/${enc(name)}/get`, {
+      method: "POST",
+      body: JSON.stringify({ count, ackmode, encoding: "auto", truncate: 50000 }),
+    });
+    if (!res.ok) return null;
+    const arr = (await res.json()) as RabbitMessage[];
+    return arr.map((m) => normalizeMessage(m, name));
+  };
+
   const peekFromBroker = async (
     vhost: string,
     name: string,
@@ -184,18 +203,7 @@ export const registerBrokerRoutes = (app: FastifyInstance) => {
   ): Promise<PeekedMessage[] | null> => {
     const t = getTarget();
     if (!t) return fixtures.peek(name, count) as PeekedMessage[];
-    const res = await rabbitFetch(t, `/queues/${enc(vhost)}/${enc(name)}/get`, {
-      method: "POST",
-      body: JSON.stringify({
-        count,
-        ackmode: "ack_requeue_true",
-        encoding: "auto",
-        truncate: 50000,
-      }),
-    });
-    if (!res.ok) return null;
-    const arr = (await res.json()) as RabbitMessage[];
-    return arr.map((m) => normalizeMessage(m, name));
+    return rawPeek(t, vhost, name, count, "ack_requeue_true");
   };
 
   app.post<{ Params: { vhost: string; name: string }; Body: { count?: number } }>(
@@ -233,6 +241,66 @@ export const registerBrokerRoutes = (app: FastifyInstance) => {
       }
     }
   );
+
+  // Replay plan — read-safe; uses peek (ack_requeue_true) only. Always
+  // available regardless of allowMutations, so users can see what *would*
+  // happen on a read-only cluster (and copy a curl command to do it manually).
+  app.post<{
+    Params: { vhost: string; name: string };
+    Body: { count?: number; stripExceptionHeaders?: boolean };
+  }>(
+    "/api/broker/queues/:vhost/:name/replay-plan",
+    async (req, reply) => {
+      const { vhost, name } = req.params;
+      const count = Math.min(50, Math.max(1, req.body?.count ?? 10));
+      try {
+        const msgs = await peekFromBroker(vhost, name, count);
+        if (msgs == null) return reply.code(502).send({ error: "peek failed upstream" });
+        return buildPlan(vhost, name, msgs, req.body?.stripExceptionHeaders ?? true);
+      } catch (err) {
+        return networkFail(reply, err);
+      }
+    }
+  );
+
+  // Replay execute — gated by allowMutations. Per-message: publish to
+  // x-original-exchange / x-original-routingKey, then (if mode=publish-and-
+  // remove) consume the head with ack_requeue_false. Stops at first failure.
+  app.post<{
+    Params: { vhost: string; name: string };
+    Body: ReplayExecuteRequest;
+  }>("/api/broker/queues/:vhost/:name/replay", async (req, reply) => {
+    if (denyIfReadOnly(reply, "replay messages")) return reply;
+    const { vhost, name } = req.params;
+    const t = getTarget();
+    if (!t) {
+      // Mock cluster: pretend the replay worked (it'd be all fixtures anyway).
+      return {
+        requested: req.body?.count ?? 0,
+        published: req.body?.count ?? 0,
+        removed: req.body?.mode === "publish-and-remove" ? req.body?.count ?? 0 : 0,
+        failures: [],
+        destinationCounts: {},
+      };
+    }
+    try {
+      const result = await executeReplay(
+        t,
+        vhost,
+        name,
+        {
+          count: Math.min(100, Math.max(1, req.body?.count ?? 10)),
+          mode: req.body?.mode ?? "publish-and-remove",
+          stripExceptionHeaders: req.body?.stripExceptionHeaders ?? true,
+          resetRetryCount: req.body?.resetRetryCount ?? false,
+        },
+        { peek: rawPeek }
+      );
+      return result;
+    } catch (err) {
+      return networkFail(reply, err);
+    }
+  });
 
   app.delete<{ Params: { vhost: string; name: string } }>(
     "/api/broker/queues/:vhost/:name/contents",

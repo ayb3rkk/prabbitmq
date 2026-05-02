@@ -15,11 +15,16 @@ export interface PeekedMessage {
   routingKey: string;
   redelivered: boolean;
   properties: {
+    contentType?: string;
+    contentEncoding?: string;
+    deliveryMode?: number;
+    priority?: number;
+    correlationId?: string;
     messageId?: string;
     timestamp?: number;
-    correlationId?: string;
     type?: string;
-    contentType?: string;
+    appId?: string;
+    expiration?: string;
   };
   headers: Record<string, unknown>;
   payloadBytes: number;

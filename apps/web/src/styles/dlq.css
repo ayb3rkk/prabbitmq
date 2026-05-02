@@ -174,6 +174,58 @@
   border-top: 1px solid var(--line-soft);
 }
 
+/* ── Replay plan (modal) ──────────────────────────────────────────────── */
+.replay-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.replay-plan-summary .section-title { margin: 0 0 8px; }
+.replay-plan-dests {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.replay-plan-items {
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.replay-plan-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.replay-plan-item:last-child { border-bottom: 0; padding-bottom: 0; }
+.replay-plan-item-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.replay-plan-item-payload {
+  font-size: 11px;
+  color: var(--fg-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.replay-plan-headers {
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+}
+
 /* ── Age histogram (DLQ "how stale is this") ──────────────────────────── */
 .age-histogram {
   background: var(--bg-1);

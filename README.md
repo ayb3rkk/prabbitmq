@@ -46,6 +46,16 @@ stack frames (line numbers + identity hashes stripped), and groups by
 fingerprint. The age histogram tells you whether these are from the last
 minute or 24h ago.
 
+### Replay messages — preview-first, even on prod
+![Replay plan](docs/screenshots/08-replay-plan-readonly.png)
+
+After fixing the root cause, click "Replay" to re-publish DLQ messages
+back to their original exchange. **On a read-only cluster, you only see
+the plan + a copyable curl** — destinations, headers stripped vs kept,
+the actual command. On a writable cluster, the same modal lets you
+execute (publish-and-remove or publish-only, with optional `retry-count`
+reset and a type-the-queue-name confirmation).
+
 ### Queues — sortable, filterable, URL-persisted
 ![Queues](docs/screenshots/02-queues.png)
 
@@ -136,7 +146,8 @@ What the default UI lacks at scale, prabbitmq has:
 
 | Feature | The problem it solves |
 |---|---|
-| **Read-only by default** | Every cluster starts with `allowMutations=false`. Server hard-blocks purge/delete at the proxy layer; UI hides the buttons. Toggle on per-cluster only when you intend writes. |
+| **Read-only by default** | Every cluster starts with `allowMutations=false`. Server hard-blocks purge/delete/replay at the proxy layer; UI hides the buttons. Toggle on per-cluster only when you intend writes. |
+| **Replay preview** | Even on a read-only cluster, you can see *exactly* what a replay would do — destinations, headers stripped, sample curl — without any mutation. The big "Execute" button is disabled, but the analysis is fully available. |
 | **Encrypted-at-rest credentials** | Broker passwords stored AES-256-GCM, key from `PRABBITMQ_SECRET` |
 | **Cortex insights-only** | System prompt forbids action language; no tool-calling enabled |
 | **Mock cluster always present** | Synthetic, read-only escape hatch to test the UI without a broker |
@@ -165,7 +176,8 @@ What the default UI lacks at scale, prabbitmq has:
 | ✅ | Anomaly detector with toast notifications |
 | ✅ | Cluster alarm banner |
 | ✅ | DLQ age histogram |
-| 📋 | DLQ replay / retry — preview-only when read-only (shows target + curl); single + group replay when allowMutations on |
+| ✅ | DLQ replay with read-only preview mode (sample curl + destination plan) |
+| 📋 | Per-error-group replay (currently limited by RabbitMQ HTTP API head-only consume semantics) |
 | 📋 | Service naming overrides — config-file prefix→name mapping per cluster (the prefix heuristic doesn't always match Spring Cloud Stream conventions) |
 | 📋 | Smart payload columns + Spring `__TypeId__` pretty-print + clickable type filter |
 | 📋 | Cortex DLQ grouping for messages without clean stacks (LLM-clustered) |

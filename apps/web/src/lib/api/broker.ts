@@ -8,6 +8,9 @@ import type {
   NodeInfo,
   Overview,
   Queue,
+  ReplayExecuteRequest,
+  ReplayExecuteResult,
+  ReplayPlan,
   Vhost,
 } from "@/lib/types";
 
@@ -66,6 +69,27 @@ export const brokerApi = {
         signal,
       }
     ).then(json<ErrorGroupsResult>),
+
+  replayPlan: (vhost: string, name: string, count = 10, signal?: AbortSignal) =>
+    fetch(
+      `/api/broker/queues/${encodeURIComponent(vhost)}/${encodeURIComponent(name)}/replay-plan`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ count }),
+        signal,
+      }
+    ).then(json<ReplayPlan>),
+
+  replayExecute: (vhost: string, name: string, req: ReplayExecuteRequest) =>
+    fetch(
+      `/api/broker/queues/${encodeURIComponent(vhost)}/${encodeURIComponent(name)}/replay`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(req),
+      }
+    ).then(json<ReplayExecuteResult>),
 
   exchanges: (signal?: AbortSignal) =>
     fetch("/api/broker/exchanges", { signal }).then(json<Exchange[]>),

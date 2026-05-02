@@ -142,6 +142,20 @@ const main = async () => {
     await page.locator("button:has-text('Add cluster')").first().click();
     await page.waitForSelector(".modal", { timeout: 4_000 });
     await screenshot(page, "07-add-cluster-modal");
+
+    // 8. Replay modal (preview, since mock cluster is read-only)
+    // Close current modal first
+    await page.locator(".modal .icon-btn").first().click();
+    await wait(300);
+    // Navigate to a DLQ
+    await page.locator(".nav-item:has-text('DLQs')").first().click();
+    await page.waitForSelector(".tbl tbody tr", { timeout: 8_000 });
+    await page.locator(".tbl tbody tr").first().click();
+    await page.waitForSelector(".queue-detail-grid", { timeout: 8_000 });
+    await page.locator("button:has-text('Replay')").first().click();
+    await page.waitForSelector(".replay-plan", { timeout: 8_000 });
+    await wait(500);
+    await screenshot(page, "08-replay-plan-readonly");
   } finally {
     await browser?.close();
     server.kill("SIGTERM");

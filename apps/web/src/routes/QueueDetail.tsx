@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowRight, Eye, Pause, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowRight, Eye, Pause, PlayCircle, RefreshCw, Trash2 } from "lucide-react";
 import { HealthDot } from "@/components/atoms/HealthDot";
 import { KPI } from "@/components/atoms/KPI";
 import { Pill } from "@/components/atoms/Pill";
 import { Topology } from "@/components/topology/Topology";
 import { ErrorGroups } from "@/components/dlq/ErrorGroups";
+import { ReplayModal } from "@/components/dlq/ReplayModal";
 import { useBindings, usePeek, useQueueDetail } from "@/lib/hooks/useBrokerQueries";
 import { useActiveCluster } from "@/lib/hooks/useClusters";
 import { isDlq } from "@/lib/dlq";
@@ -27,6 +28,7 @@ export const QueueDetailPage = ({ onOpenMessage }: Props) => {
   const { data: peek } = usePeek(vhost, name, 5);
   const { data: bindings } = useBindings(vhost, name);
   const [confirming, setConfirming] = useState<"purge" | "delete" | null>(null);
+  const [replayOpen, setReplayOpen] = useState(false);
   const active = useActiveCluster();
   const allowMutations = active?.allowMutations === true;
 
@@ -75,6 +77,16 @@ export const QueueDetailPage = ({ onOpenMessage }: Props) => {
           <button className="btn sm" onClick={() => window.location.reload()}>
             <RefreshCw size={13} /> Refresh
           </button>
+          {isDlq(queue) && queue.total > 0 && (
+            <button className="btn sm" onClick={() => setReplayOpen(true)}>
+              <PlayCircle size={13} /> Replay
+              {!allowMutations && (
+                <span className="pill info" style={{ marginLeft: 4, fontSize: 9 }}>
+                  preview
+                </span>
+              )}
+            </button>
+          )}
           {allowMutations && (
             <>
               <button className="btn sm">
@@ -90,6 +102,16 @@ export const QueueDetailPage = ({ onOpenMessage }: Props) => {
           )}
         </div>
       </div>
+
+      {replayOpen && (
+        <ReplayModal
+          vhost={queue.vhost}
+          queueName={queue.name}
+          maxAvailable={queue.total}
+          allowMutations={allowMutations}
+          onClose={() => setReplayOpen(false)}
+        />
+      )}
 
       {allowMutations && confirming && (
         <div className="banner warn">
