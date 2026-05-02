@@ -1,0 +1,41 @@
+node_modules/
+dist/
+build/
+.cache/
+.turbo/
+.parcel-cache/
+.next/
+
+# env
+.env
+.env.local
+.env.*.local
+
+# logs
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# editor / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+
+# tests / coverage
+coverage/
+.nyc_output/
+
+# vite
+.vite/
+
+# server-managed cluster registry (DATA_DIR)
+data/
+apps/server/data/
+
+# original design handoff bundle — kept locally for reference, not for public repo
+design/
+

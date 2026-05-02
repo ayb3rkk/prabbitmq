@@ -1,0 +1,40 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: prabbitmq-rabbit
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-guest}
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  prabbitmq:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: prabbitmq-app
+    ports:
+      - "8787:8787"
+    environment:
+      PORT: 8787
+      PRABBITMQ_SECRET: ${PRABBITMQ_SECRET:-}
+      RABBITMQ_URL: http://rabbitmq:15672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASS: ${RABBITMQ_PASS:-guest}
+      CLUSTER_NAME: ${CLUSTER_NAME:-default}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-5}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  rabbit-data:

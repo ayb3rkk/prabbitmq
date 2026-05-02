@@ -1,0 +1,23 @@
+{
+  "name": "prabbitmq",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pretty RabbitMQ — a modern, AI-augmented admin UI focused on debugging Spring/Kotlin DLQs at scale.",
+  "packageManager": "pnpm@10.33.2",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel run dev",
+    "dev:web": "pnpm --filter @prabbitmq/web run dev",
+    "dev:server": "pnpm --filter @prabbitmq/server run dev",
+    "build": "pnpm -r run build",
+    "start": "pnpm --filter @prabbitmq/server run start",
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "pnpm -r run lint",
+    "test": "pnpm -r run test"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}

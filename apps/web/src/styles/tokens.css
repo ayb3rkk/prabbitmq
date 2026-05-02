@@ -1,0 +1,100 @@
+/* Design tokens — OKLCH for perceptual uniformity. Ported from design/styles.css.
+   Keep names and values 1:1 with the handoff README. */
+
+:root {
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Dark (default) — warm-tinted blacks */
+  --bg: oklch(0.16 0.008 60);
+  --bg-1: oklch(0.19 0.008 60);
+  --bg-2: oklch(0.22 0.008 60);
+  --bg-3: oklch(0.26 0.009 60);
+  --bg-hover: oklch(0.24 0.009 60);
+  --bg-sel: oklch(0.28 0.012 70);
+  --line: oklch(0.30 0.008 60);
+  --line-soft: oklch(0.24 0.006 60);
+  --fg: oklch(0.96 0.005 80);
+  --fg-1: oklch(0.78 0.008 70);
+  --fg-2: oklch(0.58 0.008 70);
+  --fg-3: oklch(0.42 0.008 70);
+
+  --accent: oklch(0.78 0.14 75); /* amber */
+  --accent-soft: oklch(0.78 0.14 75 / 0.12);
+  --accent-line: oklch(0.78 0.14 75 / 0.35);
+
+  --ok: oklch(0.78 0.14 155);
+  --warn: oklch(0.82 0.14 75);
+  --crit: oklch(0.68 0.18 25);
+  --info: oklch(0.78 0.10 230);
+  --ai: oklch(0.74 0.12 295);
+
+  --ok-soft: oklch(0.78 0.14 155 / 0.14);
+  --warn-soft: oklch(0.82 0.14 75 / 0.14);
+  --crit-soft: oklch(0.68 0.18 25 / 0.16);
+  --info-soft: oklch(0.78 0.10 230 / 0.14);
+  --ai-soft: oklch(0.74 0.12 295 / 0.16);
+
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 10px;
+
+  --shadow-pop: 0 24px 48px -16px oklch(0.10 0 0 / 0.6),
+                0 4px 12px -4px oklch(0.10 0 0 / 0.4);
+
+  /* Density vars (set per-mode by Tweaks; defaults match "comfortable") */
+  --row-pad-y: 7px;
+  --row-pad-x: 10px;
+  --card-pad: 14px;
+}
+
+[data-theme="light"] {
+  --bg: oklch(0.985 0.003 80);
+  --bg-1: oklch(0.97 0.004 80);
+  --bg-2: oklch(0.945 0.005 80);
+  --bg-3: oklch(0.92 0.006 80);
+  --bg-hover: oklch(0.95 0.006 80);
+  --bg-sel: oklch(0.93 0.012 75);
+  --line: oklch(0.88 0.006 80);
+  --line-soft: oklch(0.93 0.005 80);
+  --fg: oklch(0.20 0.008 70);
+  --fg-1: oklch(0.36 0.008 70);
+  --fg-2: oklch(0.52 0.008 70);
+  --fg-3: oklch(0.66 0.008 70);
+
+  --accent: oklch(0.62 0.16 60);
+  --accent-soft: oklch(0.62 0.16 60 / 0.12);
+  --accent-line: oklch(0.62 0.16 60 / 0.40);
+
+  --ok: oklch(0.55 0.16 155);
+  --warn: oklch(0.62 0.17 65);
+  --crit: oklch(0.55 0.20 25);
+  --info: oklch(0.55 0.14 230);
+  --ai: oklch(0.55 0.18 295);
+
+  --ok-soft: oklch(0.55 0.16 155 / 0.14);
+  --warn-soft: oklch(0.62 0.17 65 / 0.14);
+  --crit-soft: oklch(0.55 0.20 25 / 0.14);
+  --info-soft: oklch(0.55 0.14 230 / 0.14);
+  --ai-soft: oklch(0.55 0.18 295 / 0.14);
+
+  --shadow-pop: 0 18px 40px -12px oklch(0.20 0 0 / 0.18),
+                0 2px 8px -2px oklch(0.20 0 0 / 0.10);
+}
+
+/* Density modes (Tweak-controlled). README §Density. */
+[data-density="compact"] {
+  --row-pad-y: 5px;
+  --row-pad-x: 10px;
+  --card-pad: 10px;
+}
+[data-density="comfortable"] {
+  --row-pad-y: 7px;
+  --row-pad-x: 10px;
+  --card-pad: 14px;
+}
+[data-density="spacious"] {
+  --row-pad-y: 10px;
+  --row-pad-x: 12px;
+  --card-pad: 18px;
+}
