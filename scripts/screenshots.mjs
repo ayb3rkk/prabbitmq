@@ -144,10 +144,8 @@ const main = async () => {
     await screenshot(page, "07-add-cluster-modal");
 
     // 8. Replay modal (preview, since mock cluster is read-only)
-    // Close current modal first
     await page.locator(".modal .icon-btn").first().click();
     await wait(300);
-    // Navigate to a DLQ
     await page.locator(".nav-item:has-text('DLQs')").first().click();
     await page.waitForSelector(".tbl tbody tr", { timeout: 8_000 });
     await page.locator(".tbl tbody tr").first().click();
@@ -156,6 +154,21 @@ const main = async () => {
     await page.waitForSelector(".replay-plan", { timeout: 8_000 });
     await wait(500);
     await screenshot(page, "08-replay-plan-readonly");
+    await page.locator(".modal .icon-btn").first().click();
+    await wait(300);
+
+    // 9. Message inspector — Headers tab with trace deeplink + Spring TypeId pretty
+    // Need to peek a recent message so we can open the drawer.
+    await page.waitForSelector("table.tbl tbody tr", { timeout: 8_000 });
+    // Click a message row in the Recent Messages table (second .tbl)
+    const peekRow = page.locator(".content-body table.tbl tbody tr").nth(1);
+    if ((await peekRow.count()) > 0) {
+      await peekRow.first().click();
+      await page.waitForSelector(".drawer", { timeout: 8_000 });
+      await page.locator(".drawer-tab:has-text('headers')").click();
+      await wait(400);
+      await screenshot(page, "09-message-headers-trace");
+    }
   } finally {
     await browser?.close();
     server.kill("SIGTERM");

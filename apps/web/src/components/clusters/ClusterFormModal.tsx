@@ -19,7 +19,19 @@ interface FormState {
   defaultVhost: string;
   activate: boolean;
   allowMutations: boolean;
+  traceUrlTemplate: string;
 }
+
+// Common tracing-tool URL templates. Picking one prefills the field; the
+// user can edit before saving. `{trace}` is substituted by the trace id
+// extracted from message headers.
+const TRACE_PRESETS: Array<{ name: string; template: string }> = [
+  { name: "Datadog", template: "https://app.datadoghq.com/apm/trace/{trace}" },
+  { name: "Sentry", template: "https://YOUR_ORG.sentry.io/performance/trace/{trace}/" },
+  { name: "Honeycomb", template: "https://ui.honeycomb.io/YOUR_TEAM/datasets/YOUR_DATASET/trace?trace_id={trace}" },
+  { name: "Jaeger", template: "https://YOUR_JAEGER/trace/{trace}" },
+  { name: "Grafana Tempo", template: "https://YOUR_GRAFANA/explore?...{trace}" },
+];
 
 const initial = (cluster?: Cluster): FormState => ({
   name: cluster?.name ?? "",
@@ -30,6 +42,7 @@ const initial = (cluster?: Cluster): FormState => ({
   activate: cluster ? cluster.isActive : true,
   // Read-only is the safe default — must be explicitly opted in.
   allowMutations: cluster?.allowMutations === true,
+  traceUrlTemplate: cluster?.traceUrlTemplate ?? "",
 });
 
 export const ClusterFormModal = ({ mode, cluster, onClose, onSaved }: Props) => {
@@ -84,6 +97,7 @@ export const ClusterFormModal = ({ mode, cluster, onClose, onSaved }: Props) => 
           defaultVhost: form.defaultVhost || undefined,
           activate: form.activate,
           allowMutations: form.allowMutations,
+          traceUrlTemplate: form.traceUrlTemplate || undefined,
         });
         onSaved?.(created);
         onClose();
@@ -94,6 +108,7 @@ export const ClusterFormModal = ({ mode, cluster, onClose, onSaved }: Props) => 
           user: form.user,
           defaultVhost: form.defaultVhost,
           allowMutations: form.allowMutations,
+          traceUrlTemplate: form.traceUrlTemplate,
         };
         // Only send password if it was changed.
         if (form.pass) (patch as FormState).pass = form.pass;
@@ -210,6 +225,41 @@ export const ClusterFormModal = ({ mode, cluster, onClose, onSaved }: Props) => 
                 </span>
               </label>
             </div>
+
+            <FormRow
+              label="Trace deeplink template"
+              hint={
+                "When a trace ID is found in a message header (traceparent / x-b3-traceid / x-datadog-trace-id / x-amzn-trace-id), the inspector renders a clickable pill. Use {trace} as the substitution placeholder."
+              }
+            >
+              <input
+                className="form-input mono"
+                value={form.traceUrlTemplate}
+                placeholder="https://app.datadoghq.com/apm/trace/{trace}"
+                onChange={(e) => set("traceUrlTemplate", e.target.value)}
+              />
+              <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+                {TRACE_PRESETS.map((p) => (
+                  <button
+                    type="button"
+                    key={p.name}
+                    className="filter-chip"
+                    onClick={() => set("traceUrlTemplate", p.template)}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+                {form.traceUrlTemplate && (
+                  <button
+                    type="button"
+                    className="filter-chip"
+                    onClick={() => set("traceUrlTemplate", "")}
+                  >
+                    clear
+                  </button>
+                )}
+              </div>
+            </FormRow>
 
             <div className="form-test-row">
               <button

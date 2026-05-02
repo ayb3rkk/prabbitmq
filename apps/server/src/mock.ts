@@ -609,6 +609,8 @@ const dlqMessage = (
     "x-death": [{ count: 2 + (i % 3), reason: "rejected", queue: queueName, time: now - 6000 }],
     "retry-count": 1 + (i % 3),
     traceparent: `00-${"abcdef0123456789".repeat(2).slice(0, 32)}-${i.toString(16).padStart(16, "0")}-01`,
+    __TypeId__: "com.cherry.notifications.events.EmailRequestedEvent",
+    __ContentTypeId__: "java.lang.String",
   },
   payloadBytes: 380 + (i % 20) * 17,
   payload: {

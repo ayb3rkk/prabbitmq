@@ -15,6 +15,7 @@ interface CreateBody {
   defaultVhost?: string;
   activate?: boolean;
   allowMutations?: boolean;
+  traceUrlTemplate?: string;
 }
 
 interface UpdateBody {
@@ -24,6 +25,7 @@ interface UpdateBody {
   pass?: string;
   defaultVhost?: string | null;
   allowMutations?: boolean;
+  traceUrlTemplate?: string | null;
 }
 
 interface TestBody {
@@ -133,6 +135,7 @@ export const registerClusterRoutes = (app: FastifyInstance) => {
       defaultVhost: body.defaultVhost,
       activate: body.activate,
       allowMutations: body.allowMutations,
+      traceUrlTemplate: body.traceUrlTemplate,
     });
     // Best-effort initial probe so the badge isn't "unknown" forever.
     void probeStored(created.id);

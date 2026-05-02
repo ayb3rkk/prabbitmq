@@ -28,6 +28,12 @@ export interface StoredCluster {
    *  for this cluster (purge, delete, etc.). Default: false. Must be
    *  explicitly opted in via the cluster form to enable mutations. */
   allowMutations?: boolean;
+  /** URL template for opening trace IDs found in message headers. The string
+   *  `{trace}` is substituted with the extracted trace ID. Examples:
+   *    https://app.datadoghq.com/apm/trace/{trace}
+   *    https://your-org.sentry.io/performance/trace/{trace}/
+   *  Empty/undefined disables the deeplink. */
+  traceUrlTemplate?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -49,6 +55,7 @@ export interface PublicCluster {
   hasPassword: boolean;
   /** Read-only is the default; clients use this to gate mutation buttons. */
   allowMutations: boolean;
+  traceUrlTemplate?: string;
   status: "ok" | "error" | "unknown";
   rabbitVersion?: string;
   lastTestedAt?: number;
@@ -173,6 +180,8 @@ const mockCluster = (active: boolean): PublicCluster => ({
   // Mock cluster is also read-only by default — symmetric with real clusters,
   // and there's no real upside to letting it differ.
   allowMutations: false,
+  // Demo trace template so the deeplink pill renders in the screenshot.
+  traceUrlTemplate: "https://example.com/trace/{trace}",
   status: "ok",
   rabbitVersion: "3.13.4-mock",
 });
@@ -190,6 +199,7 @@ const toPublic = (c: StoredCluster, activeId: string): PublicCluster => {
     hasPassword: !!c.passEnc,
     // Default is false — undefined/missing in older records reads as false too.
     allowMutations: c.allowMutations === true,
+    traceUrlTemplate: c.traceUrlTemplate || undefined,
     status: s.status ?? "unknown",
     rabbitVersion: s.rabbitVersion,
     lastTestedAt: s.lastTestedAt,
@@ -244,6 +254,7 @@ export const clusterStore = {
     defaultVhost?: string;
     activate?: boolean;
     allowMutations?: boolean;
+    traceUrlTemplate?: string;
   }): PublicCluster {
     const data = load();
     const now = Date.now();
@@ -256,6 +267,7 @@ export const clusterStore = {
       defaultVhost: input.defaultVhost?.trim() || undefined,
       // Read-only is the safe default. Mutations are an explicit opt-in.
       allowMutations: input.allowMutations === true,
+      traceUrlTemplate: input.traceUrlTemplate?.trim() || undefined,
       createdAt: now,
       updatedAt: now,
     };
@@ -276,6 +288,7 @@ export const clusterStore = {
       pass?: string; // only re-encrypt if provided & non-empty
       defaultVhost?: string | null;
       allowMutations?: boolean;
+      traceUrlTemplate?: string | null;
     }
   ): PublicCluster | null {
     const data = load();
@@ -288,6 +301,9 @@ export const clusterStore = {
     if (patch.defaultVhost === null) c.defaultVhost = undefined;
     else if (patch.defaultVhost !== undefined) c.defaultVhost = patch.defaultVhost.trim() || undefined;
     if (patch.allowMutations !== undefined) c.allowMutations = patch.allowMutations === true;
+    if (patch.traceUrlTemplate === null) c.traceUrlTemplate = undefined;
+    else if (patch.traceUrlTemplate !== undefined)
+      c.traceUrlTemplate = patch.traceUrlTemplate.trim() || undefined;
     c.updatedAt = Date.now();
     statusCache.delete(id); // url/creds may have changed; force re-test
     save(data);

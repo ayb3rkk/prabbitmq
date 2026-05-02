@@ -348,3 +348,41 @@
   text-overflow: ellipsis;
 }
 .toast-dismiss { width: 22px; height: 22px; }
+
+/* ── Trace deeplink pill (in drawer head + headers tab) ─────────────── */
+.trace-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  background: var(--ai-soft);
+  color: var(--ai);
+  border: 1px solid var(--ai);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: filter 120ms;
+}
+.trace-pill:hover {
+  filter: brightness(1.15);
+}
+.trace-pill-disabled {
+  background: var(--bg-2);
+  color: var(--fg-3);
+  border-color: var(--line);
+  cursor: help;
+}
+
+/* ── Spring __TypeId__ pretty pill ─────────────────────────────────── */
+.type-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  background: var(--info-soft);
+  color: var(--info);
+  border-radius: var(--r-sm);
+  font-size: 11px;
+  font-weight: 500;
+}

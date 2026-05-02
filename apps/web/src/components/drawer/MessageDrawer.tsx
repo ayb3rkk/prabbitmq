@@ -4,6 +4,7 @@ import {
   BookOpen,
   Copy,
   Download,
+  ExternalLink,
   Send,
   Sparkles,
   Trash2,
@@ -14,6 +15,13 @@ import { useHotkey } from "@/lib/hooks/useHotkey";
 import { useActiveCluster } from "@/lib/hooks/useClusters";
 import { renderJSON } from "@/lib/json";
 import { analyzeStream } from "@/lib/api/cortex";
+import {
+  buildTraceUrl,
+  extractTrace,
+  isJavaFqcn,
+  shortenFqcn,
+  SPRING_TYPE_HEADER_NAMES,
+} from "@/lib/trace";
 import type { Insight, MessagePeek } from "@/lib/types";
 
 interface Props {
@@ -30,6 +38,8 @@ export const MessageDrawer = ({ message, onClose }: Props) => {
   const [aiError, setAiError] = useState<string | null>(null);
   const active = useActiveCluster();
   const allowMutations = active?.allowMutations === true;
+  const trace = extractTrace(message.headers);
+  const traceUrl = trace ? buildTraceUrl(active?.traceUrlTemplate, trace.traceId) : null;
 
   useHotkey({ combo: "esc", onTrigger: onClose });
 
@@ -84,8 +94,36 @@ export const MessageDrawer = ({ message, onClose }: Props) => {
                 <Pill kind="warn">redelivered</Pill>
               )}
             </div>
-            <div style={{ fontFamily: "var(--font-mono)", fontSize: 14, marginTop: 2 }}>
+            <div
+              style={{
+                fontFamily: "var(--font-mono)",
+                fontSize: 14,
+                marginTop: 2,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+              }}
+            >
               {message.properties.messageId}
+              {trace &&
+                (traceUrl ? (
+                  <a
+                    href={traceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="trace-pill"
+                    title={`${trace.source}: ${trace.traceId}`}
+                  >
+                    <ExternalLink size={10} /> trace
+                  </a>
+                ) : (
+                  <span
+                    className="trace-pill trace-pill-disabled"
+                    title={`Trace ID found in ${trace.source} but no traceUrlTemplate set on this cluster`}
+                  >
+                    trace
+                  </span>
+                ))}
             </div>
           </div>
           <div style={{ display: "flex", gap: 6 }}>
@@ -158,7 +196,9 @@ export const MessageDrawer = ({ message, onClose }: Props) => {
               <pre className="code">{renderJSON(message.payload)}</pre>
             </>
           )}
-          {tab === "headers" && <pre className="code">{renderJSON(message.headers)}</pre>}
+          {tab === "headers" && (
+            <HeadersView headers={message.headers} traceUrlTemplate={active?.traceUrlTemplate} />
+          )}
           {tab === "properties" && (
             <dl className="kv-grid">
               {Object.entries(message.properties).map(([k, v]) => (
@@ -267,6 +307,112 @@ const DrawerKV = ({ k, v }: { k: string; v: unknown }) => {
     <>
       <dt>{k}</dt>
       <dd>{display}</dd>
+    </>
+  );
+};
+
+// Pretty headers view: kv-grid with two affordances over the raw JSON dump:
+//   1. Trace IDs (traceparent / x-b3 / x-datadog / x-amzn) become a clickable
+//      pill that opens the cluster's traceUrlTemplate.
+//   2. Java FQCNs (especially Spring's __TypeId__ family) render as the
+//      short class name with the full path in the tooltip.
+const HeadersView = ({
+  headers,
+  traceUrlTemplate,
+}: {
+  headers: Record<string, unknown>;
+  traceUrlTemplate?: string;
+}) => {
+  const trace = extractTrace(headers);
+  const entries = Object.entries(headers);
+  if (entries.length === 0) {
+    return <div className="empty">No headers.</div>;
+  }
+  return (
+    <dl className="kv-grid">
+      {entries.map(([k, v]) => (
+        <HeaderRow
+          key={k}
+          k={k}
+          v={v}
+          isTraceField={trace?.source === k}
+          traceId={trace?.source === k ? trace.traceId : undefined}
+          traceUrlTemplate={traceUrlTemplate}
+        />
+      ))}
+    </dl>
+  );
+};
+
+const HeaderRow = ({
+  k,
+  v,
+  isTraceField,
+  traceId,
+  traceUrlTemplate,
+}: {
+  k: string;
+  v: unknown;
+  isTraceField?: boolean;
+  traceId?: string;
+  traceUrlTemplate?: string;
+}) => {
+  const lower = k.toLowerCase();
+  const valueStr = typeof v === "string" || typeof v === "number" ? String(v) : JSON.stringify(v);
+
+  // Spring __TypeId__ et al, or any header value that's a Java FQCN.
+  const isType = SPRING_TYPE_HEADER_NAMES.has(lower) || (typeof v === "string" && isJavaFqcn(v));
+  if (isType && typeof v === "string" && isJavaFqcn(v)) {
+    return (
+      <>
+        <dt>{k}</dt>
+        <dd>
+          <span
+            className="type-pill mono"
+            title={v}
+          >
+            {shortenFqcn(v)}
+          </span>
+          <span style={{ color: "var(--fg-3)", fontSize: 10, marginLeft: 6 }}>{v}</span>
+        </dd>
+      </>
+    );
+  }
+
+  if (isTraceField && traceId) {
+    const url = buildTraceUrl(traceUrlTemplate, traceId);
+    return (
+      <>
+        <dt>{k}</dt>
+        <dd style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <span className="mono" style={{ wordBreak: "break-all" }}>{valueStr}</span>
+          {url ? (
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="trace-pill"
+              title="Open in your tracing tool"
+            >
+              <ExternalLink size={10} /> open trace
+            </a>
+          ) : (
+            <span
+              className="trace-pill trace-pill-disabled"
+              title="Set traceUrlTemplate on this cluster to enable deeplinks"
+            >
+              trace detected
+            </span>
+          )}
+        </dd>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <dt>{k}</dt>
+      <dd className="mono">{valueStr}</dd>
     </>
   );
 };

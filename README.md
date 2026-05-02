@@ -56,6 +56,20 @@ the actual command. On a writable cluster, the same modal lets you
 execute (publish-and-remove or publish-only, with optional `retry-count`
 reset and a type-the-queue-name confirmation).
 
+### Message inspector — trace deeplinks + Spring `__TypeId__` pretty-printed
+![Headers tab](docs/screenshots/09-message-headers-trace.png)
+
+The Headers tab understands real Spring AMQP / Spring Cloud Stream
+conventions:
+- **Trace IDs** (`traceparent`, `x-b3-traceid`, `x-datadog-trace-id`,
+  `x-amzn-trace-id`) become a clickable **"open trace"** pill that opens
+  your tracing tool (Datadog / Sentry / Honeycomb / Jaeger / Tempo —
+  configurable per cluster).
+- **`__TypeId__` / `__ContentTypeId__`** Java FQCNs render as the short
+  class name with the full path beside them.
+- All exception headers (`x-exception-stacktrace`, `x-original-exchange`,
+  `x-death`) get first-class rendering instead of being lost in a JSON dump.
+
 ### Queues — sortable, filterable, URL-persisted
 ![Queues](docs/screenshots/02-queues.png)
 
@@ -138,6 +152,8 @@ What the default UI lacks at scale, prabbitmq has:
 | Feature | The problem it solves |
 |---|---|
 | **Drawer with 4 tabs** | Payload (JSON-highlighted) / Headers / Properties / AI |
+| **Trace deeplinks** | `traceparent` / `x-b3-traceid` / `x-datadog-trace-id` / `x-amzn-trace-id` → one-click open in your tracing tool. URL template configured per cluster (presets for Datadog, Sentry, Honeycomb, Jaeger, Tempo). |
+| **Spring `__TypeId__` pretty-print** | Java FQCNs collapse to short class name with the full path next to them — readable at a glance instead of a 50-char wall. |
 | **Cortex AI tab** | Streams Claude analysis of the message — schema check, anomalies, summary |
 | **Spring AMQP header parsing** | `x-exception-message` / `x-exception-stacktrace` / `x-original-routingKey` understood natively |
 | **Message clickable from error group** | Drill from "this exception" → "this specific message" instantly |
@@ -177,12 +193,13 @@ What the default UI lacks at scale, prabbitmq has:
 | ✅ | Cluster alarm banner |
 | ✅ | DLQ age histogram |
 | ✅ | DLQ replay with read-only preview mode (sample curl + destination plan) |
+| ✅ | Trace-tool deeplinks (Datadog / Sentry / Honeycomb / Jaeger / Tempo presets) |
+| ✅ | Spring `__TypeId__` / `__ContentTypeId__` pretty-print in inspector headers |
 | 📋 | Per-error-group replay (currently limited by RabbitMQ HTTP API head-only consume semantics) |
 | 📋 | Service naming overrides — config-file prefix→name mapping per cluster (the prefix heuristic doesn't always match Spring Cloud Stream conventions) |
-| 📋 | Smart payload columns + Spring `__TypeId__` pretty-print + clickable type filter |
+| 📋 | Smart payload columns + clickable Spring type filter |
 | 📋 | Cortex DLQ grouping for messages without clean stacks (LLM-clustered) |
 | 💡 | Schema diff over time on DLQ payloads |
-| 💡 | Trace-tool deeplinks from `traceparent` / `x-trace-id` |
 | 💡 | Cross-queue full-text search |
 | 💡 | Time-travel snapshots (overview every 5 min for last 24h) |
 | 💡 | Natural-language palette (`⌘K → "show me stuck queues with DLX"`) |

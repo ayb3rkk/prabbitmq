@@ -136,6 +136,9 @@ export interface Cluster {
   /** When false, all mutation buttons are hidden and the server hard-blocks
    *  any mutation request. Default for any new cluster is false. */
   allowMutations: boolean;
+  /** Optional URL template for opening trace IDs found in message headers.
+   *  `{trace}` is substituted; empty/undefined disables deeplinks. */
+  traceUrlTemplate?: string;
   status: "ok" | "error" | "unknown";
   rabbitVersion?: string;
   lastTestedAt?: number;
@@ -158,6 +161,7 @@ export interface ClusterFormValues {
   defaultVhost?: string;
   activate?: boolean;
   allowMutations?: boolean;
+  traceUrlTemplate?: string;
 }
 
 export interface AppMeta {
