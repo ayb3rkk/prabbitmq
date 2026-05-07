@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Cable,
@@ -6,6 +6,7 @@ import {
   Inbox,
   LayoutDashboard,
   Layers,
+  Search,
   Server,
   Shuffle,
   User,
@@ -48,6 +49,45 @@ export const SideNav = ({
   rabbitVersion,
 }: Props) => {
   const [vhostOpen, setVhostOpen] = useState(false);
+  const [vhostQuery, setVhostQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const vhostWrapRef = useRef<HTMLDivElement>(null);
+
+  // Reset filter every time the menu reopens, and autofocus search.
+  useEffect(() => {
+    if (vhostOpen) {
+      setVhostQuery("");
+      // Defer one frame so the input is mounted before focus.
+      queueMicrotask(() => searchRef.current?.focus());
+    }
+  }, [vhostOpen]);
+
+  // Close on outside click. mousedown fires before the trigger's click, so
+  // clicking the trigger to toggle still works (the trigger sits inside the
+  // wrapper ref, so its own mousedown is treated as "inside").
+  useEffect(() => {
+    if (!vhostOpen) return;
+    const onDown = (e: MouseEvent) => {
+      const wrap = vhostWrapRef.current;
+      if (wrap && !wrap.contains(e.target as Node)) setVhostOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [vhostOpen]);
+
+  const filteredVhosts = useMemo(() => {
+    const q = vhostQuery.trim().toLowerCase();
+    if (!q) return vhosts;
+    return vhosts.filter(
+      (v) =>
+        v.name.toLowerCase().includes(q) ||
+        (v.description?.toLowerCase().includes(q) ?? false)
+    );
+  }, [vhosts, vhostQuery]);
+
+  // "all" is always available regardless of filter — it has no real name to
+  // match against, and hiding it would strand the user without an escape hatch.
+  const showAll = !vhostQuery.trim() || "all".includes(vhostQuery.trim().toLowerCase());
 
   const queueHealth: "ok" | "warn" | "crit" = queues.some((q) => q.health === "critical")
     ? "crit"
@@ -94,71 +134,125 @@ export const SideNav = ({
     { to: "/users", icon: User, label: "Users & policies" },
   ];
 
+  // Vhost is a cluster-wide filter held in ?vhost=…; carry it across top-level
+  // nav clicks so the selection survives navigation. Page-specific params
+  // (sort/filter) are intentionally dropped here.
+  const vhostQs = vhost && vhost !== "*" ? `?vhost=${encodeURIComponent(vhost)}` : "";
+
   return (
     <nav className="nav">
-      {items.map(({ to, icon: I, label, count, health, end }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={end}
-          className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
-        >
-          <I size={14} />
-          <span>{label}</span>
-          {health && health !== "ok" ? (
-            <span className={`nav-item-bullet ${health}`} />
-          ) : count != null ? (
-            <span className="nav-item-count">{count}</span>
-          ) : null}
-        </NavLink>
-      ))}
+      <div className="nav-scroll">
+        {items.map(({ to, icon: I, label, count, health, end }) => (
+          <NavLink
+            key={to}
+            to={`${to}${vhostQs}`}
+            end={end}
+            className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
+          >
+            <I size={14} />
+            <span>{label}</span>
+            {health && health !== "ok" ? (
+              <span className={`nav-item-bullet ${health}`} />
+            ) : count != null ? (
+              <span className="nav-item-count">{count}</span>
+            ) : null}
+          </NavLink>
+        ))}
 
-      {pinned.length > 0 && (
-        <>
-          <div className="nav-section-label">Pinned</div>
-          {pinned.map((q) => (
-            <NavLink
-              key={q.name}
-              to={`/queues/${encodeURIComponent(q.vhost)}/${encodeURIComponent(q.name)}`}
-              className="nav-item"
-            >
-              <HealthDot health={q.health} />
-              <span
-                style={{
-                  fontFamily: "var(--font-mono)",
-                  fontSize: 11,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
+        {pinned.length > 0 && (
+          <>
+            <div className="nav-section-label">Pinned</div>
+            {pinned.map((q) => (
+              <NavLink
+                key={q.name}
+                to={`/queues/${encodeURIComponent(q.vhost)}/${encodeURIComponent(q.name)}`}
+                className="nav-item"
               >
-                {q.name}
-              </span>
-            </NavLink>
-          ))}
-        </>
-      )}
+                <HealthDot health={q.health} />
+                <span
+                  style={{
+                    fontFamily: "var(--font-mono)",
+                    fontSize: 11,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {q.name}
+                </span>
+              </NavLink>
+            ))}
+          </>
+        )}
+      </div>
 
-      <div className="nav-vhost">
+      <div className="nav-vhost" ref={vhostWrapRef}>
         {vhostOpen && (
           <div className="nav-vhost-menu">
-            {[{ name: "*", description: "All vhosts" } as Vhost, ...vhosts].map((v) => (
-              <button
-                key={v.name}
-                className={`nav-vhost-option ${v.name === vhost ? "active" : ""}`}
-                onClick={() => {
-                  onChangeVhost(v.name);
-                  setVhostOpen(false);
+            <div className="nav-vhost-search">
+              <Search size={12} />
+              <input
+                ref={searchRef}
+                type="text"
+                value={vhostQuery}
+                onChange={(e) => setVhostQuery(e.target.value)}
+                placeholder="filter vhosts…"
+                spellCheck={false}
+                autoComplete="off"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setVhostOpen(false);
+                  } else if (e.key === "Enter") {
+                    e.preventDefault();
+                    // Pick the first match (or "all" if it's the only candidate).
+                    const first = filteredVhosts[0];
+                    if (first) {
+                      onChangeVhost(first.name);
+                      setVhostOpen(false);
+                    } else if (showAll) {
+                      onChangeVhost("*");
+                      setVhostOpen(false);
+                    }
+                  }
                 }}
-              >
-                <span>{v.name === "*" ? "all" : v.name}</span>
-                {v.description && (
-                  <span style={{ color: "var(--fg-3)", fontSize: 10 }}>
-                    {v.description}
-                  </span>
-                )}
-              </button>
-            ))}
+              />
+            </div>
+            <div className="nav-vhost-options">
+              {showAll && (
+                <button
+                  key="*"
+                  className={`nav-vhost-option ${vhost === "*" ? "active" : ""}`}
+                  onClick={() => {
+                    onChangeVhost("*");
+                    setVhostOpen(false);
+                  }}
+                >
+                  <span>all</span>
+                  <span style={{ color: "var(--fg-3)", fontSize: 10 }}>All vhosts</span>
+                </button>
+              )}
+              {filteredVhosts.map((v) => (
+                <button
+                  key={v.name}
+                  className={`nav-vhost-option ${v.name === vhost ? "active" : ""}`}
+                  onClick={() => {
+                    onChangeVhost(v.name);
+                    setVhostOpen(false);
+                  }}
+                >
+                  <span>{v.name}</span>
+                  {v.description && (
+                    <span style={{ color: "var(--fg-3)", fontSize: 10 }}>
+                      {v.description}
+                    </span>
+                  )}
+                </button>
+              ))}
+              {!showAll && filteredVhosts.length === 0 && (
+                <div className="nav-vhost-empty">no matches</div>
+              )}
+            </div>
           </div>
         )}
         <div className="nav-vhost-label">Virtual host</div>
@@ -175,7 +269,6 @@ export const SideNav = ({
 
       <div
         style={{
-          marginTop: "auto",
           padding: "8px 10px",
           fontSize: 10,
           color: "var(--fg-3)",

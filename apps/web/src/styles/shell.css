@@ -113,8 +113,18 @@
   border-right: 1px solid var(--line);
   background: var(--bg);
   display: flex; flex-direction: column;
-  overflow-y: auto;
+  /* No overflow on .nav itself — clipping the side nav clips the vhost
+     popover too. Scroll is delegated to .nav-scroll below. */
+  overflow: visible;
+  min-height: 0;
   padding: 10px 8px;
+  gap: 2px;
+}
+.nav-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex; flex-direction: column;
   gap: 2px;
 }
 .nav-section-label {
@@ -197,6 +207,40 @@
   box-shadow: var(--shadow-pop);
   z-index: 10;
   padding: 4px;
+  max-height: min(60vh, 360px);
+  display: flex; flex-direction: column;
+}
+.nav-vhost-search {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+  margin: 0 -4px 4px;  /* full-bleed under the menu's 4px padding */
+}
+.nav-vhost-search svg { color: var(--fg-3); flex-shrink: 0; }
+.nav-vhost-search input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 4px 0;
+  min-width: 0;
+}
+.nav-vhost-search input::placeholder { color: var(--fg-3); }
+.nav-vhost-options {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.nav-vhost-empty {
+  padding: 8px;
+  color: var(--fg-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
 }
 .nav-vhost-option {
   display: flex; align-items: center; justify-content: space-between;
